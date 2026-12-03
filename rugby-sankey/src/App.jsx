@@ -17,6 +17,9 @@ import PossessionsPage
 import RucksPage
   from './pages/RucksPage'
 
+import JeuPiedPage
+  from './components/JeuPiedPage'
+
 import './App.css'
 
 
@@ -41,7 +44,7 @@ function App() {
         <nav className="main-nav">
 
           <div className="nav-brand">
-            Rugby Analytics
+            Rugby Analytics ACB93
           </div>
 
           <div className="nav-links">
@@ -66,6 +69,17 @@ function App() {
               }
             >
               Rucks & Contests
+            </NavLink>
+
+            <NavLink
+              to="/jeu-pied"
+              className={({ isActive }) =>
+                isActive
+                  ? 'nav-link active'
+                  : 'nav-link'
+              }
+            >
+              Jeu de Pied
             </NavLink>
 
           </div>
@@ -112,6 +126,17 @@ function App() {
             path="/rucks"
             element={
               <RucksPage
+                saison={saison}
+                journee={journee}
+                matchId={matchId}
+              />
+            }
+          />
+
+          <Route
+            path="/jeu-pied"
+            element={
+              <JeuPiedPage
                 saison={saison}
                 journee={journee}
                 matchId={matchId}

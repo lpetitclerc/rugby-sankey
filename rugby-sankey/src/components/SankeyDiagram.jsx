@@ -17,7 +17,8 @@ function buildSankeyData(possessions) {
 
       nodes.push({
         name,
-        level
+        level,
+        possessions: []
       })
     }
 
@@ -75,6 +76,19 @@ function buildSankeyData(possessions) {
 
     const nodeFin =
       getNode(fin, 3)
+
+    for (const nodeIndex of [
+      nodeDebut,
+      nodeResultat,
+      nodeGain,
+      nodeFin
+    ]) {
+      const nodePossessions = nodes[nodeIndex].possessions
+
+      if (!nodePossessions.includes(possession)) {
+        nodePossessions.push(possession)
+      }
+    }
 
     addLink(
       nodeDebut,
@@ -134,7 +148,9 @@ export default function SankeyDiagram({
           iterations={32}
           linkCurvature={0.5}
           node={
-            <SankeyNode />
+            <SankeyNode
+              onNodeClick={onLinkClick}
+            />
           }
           link={
             <SankeyLink
@@ -157,11 +173,23 @@ function SankeyNode({
   y,
   width,
   height,
-  payload
+  payload,
+  onNodeClick
 }) {
 
+  function handleClick() {
+    if (payload?.possessions?.length) {
+      onNodeClick(payload.possessions)
+    }
+  }
+
   return (
-    <g>
+    <g
+      onClick={handleClick}
+      style={{
+        cursor: 'pointer'
+      }}
+    >
 
       <rect
         x={x}

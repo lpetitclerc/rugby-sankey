@@ -7,6 +7,12 @@ import {
 import { supabase }
   from '../lib/supabase'
 
+import RugbyPitch
+  from '../components/RugbyPitch'
+
+import PossessionContestTable
+  from '../components/PossessionContestTable'
+
 import VideoPlayer
   from '../components/VideoPlayer'
 
@@ -378,92 +384,6 @@ function Kpi({
 
 
 /*
- * TERRAIN
- */
-
-function RugbyPitch({
-  rucks
-}) {
-
-  return (
-
-    <div className="rugby-pitch">
-
-      {/* lignes verticales */}
-
-      <div className="pitch-line line-22-left" />
-
-      <div className="pitch-line line-half" />
-
-      <div className="pitch-line line-22-right" />
-
-
-      {/* lignes horizontales */}
-
-      <div className="pitch-horizontal horizontal-1" />
-
-      <div className="pitch-horizontal horizontal-2" />
-
-
-      {rucks.map(
-        ruck => {
-
-          const x =
-            Math.max(
-              0,
-              Math.min(
-                100,
-                Number(ruck.x_ruck) || 0
-              )
-            )
-
-          const y =
-            Math.max(
-              0,
-              Math.min(
-                100,
-                Number(ruck.y_ruck) || 0
-              )
-            )
-
-          const contest =
-            ruck.contest_ruck === 'oui'
-
-          return (
-
-            <div
-              key={ruck.uuid_ruck}
-              className={
-                contest
-                  ? 'ruck-point contest'
-                  : 'ruck-point no-contest'
-              }
-              style={{
-                left: `${x}%`,
-                top: `${100 - y}%`
-              }}
-              title={
-                `Ruck ${ruck.ordre_ruck}
-Contest : ${
-                  contest
-                    ? 'oui'
-                    : 'non'
-                }
-Durée : ${ruck.duree_ruck ?? '-'}`
-              }
-            />
-
-          )
-        }
-      )}
-
-    </div>
-
-  )
-}
-
-
-/*
  * STATS PAR ZONE
  */
 
@@ -543,168 +463,8 @@ function ZoneStats({
 
 
 /*
- * TABLE POSSESSIONS
- */
-
-function PossessionContestTable({
-  rucks,
-  onPossessionClick
-}) {
-
-  const possessions =
-    useMemo(
-      () =>
-        grouperParPossession(
-          rucks
-        ),
-      [rucks]
-    )
-
-
-  return (
-
-    <div className="contest-table">
-
-      {possessions.map(
-        possession => (
-
-          <div
-            className="contest-row"
-            key={
-              possession
-                .uuid_possession
-            }
-          >
-
-            <button
-              className="video-link"
-              onClick={() =>
-                onPossessionClick({
-                  uuid_possession:
-                    possession
-                      .uuid_possession
-                })
-              }
-              title="Voir la vidéo"
-            >
-              ▶
-            </button>
-
-
-            <div className="contest-possession-id">
-
-              {
-                possession
-                  .uuid_possession
-              }
-
-            </div>
-
-
-            <div className="contest-dots">
-
-              {possession.rucks.map(
-                ruck => (
-
-                  <div
-                    key={
-                      ruck.uuid_ruck
-                    }
-                    className={
-                      ruck.contest_ruck
-                        === 'oui'
-                        ? 'contest-dot yes'
-                        : 'contest-dot no'
-                    }
-                    title={
-                      `Ruck ${
-                        ruck.ordre_ruck
-                      }`
-                    }
-                  >
-
-                    {
-                      ruck.ordre_ruck
-                    }
-
-                  </div>
-
-                )
-              )}
-
-            </div>
-
-          </div>
-
-        )
-      )}
-
-    </div>
-
-  )
-}
-
-
-/*
  * CALCULS
  */
-
-function grouperParPossession(
-  rucks
-) {
-
-  const map =
-    new Map()
-
-  rucks.forEach(
-    ruck => {
-
-      const uuid =
-        ruck.uuid_possession
-
-      if (!map.has(uuid)) {
-
-        map.set(
-          uuid,
-          {
-            uuid_possession:
-              uuid,
-            rucks: []
-          }
-        )
-
-      }
-
-      map.get(uuid)
-        .rucks
-        .push(ruck)
-
-    }
-  )
-
-
-  return Array
-    .from(map.values())
-    .map(
-      possession => {
-
-        possession.rucks.sort(
-          (a, b) =>
-            Number(
-              a.ordre_ruck
-            )
-            -
-            Number(
-              b.ordre_ruck
-            )
-        )
-
-        return possession
-
-      }
-    )
-}
-
 
 function calculerStats(
   rucks
