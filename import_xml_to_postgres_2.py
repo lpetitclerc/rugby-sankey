@@ -163,7 +163,8 @@ def extract_data(instance):
         "contest_ruck": None,
         "situation_avant_ruck":None,
         "type_perte_balle":None,
-        "joueuse":None
+        "joueuse":None,
+        "type_jeu_main":None
     }
 
     # Parcourir les labels pour extraire les valeurs
@@ -204,6 +205,8 @@ def extract_data(instance):
             data["origine_faute"] = text
         elif group == "joueuse":
             data["joueuse"] = text
+        elif group == "type_jeu_main":
+            data["type_jeu_main"] = text
 
     code = instance.get("code", "")
     if "-" in code:
@@ -364,6 +367,13 @@ def inserer_donnees_depuis_xml(chemin_fichier, conn, uuid_match):
             code = instance.get("code", "")
             if code and "22 metros" in code:
                 renvoi_22_instances.append(extract_data(instance))
+
+        # 2.13 Filtrer les instances où le code contient "Jeu à la main"
+        jeu_mains_instances = []
+        for instance in instances:
+            code = instance.get("code", "")
+            if code and "Jeu à la main" in code:
+                jeu_mains_instances.append(extract_data(instance))
 
         # 3.1 Insérer chaque instance dans la base (table instance)
         for instance in instances:
@@ -889,6 +899,33 @@ def inserer_donnees_depuis_xml(chemin_fichier, conn, uuid_match):
                 )
             )
         
+        # 14.1 Insérer chaque jeu à la main dans la base (table jeu_mains)
+        for jeu_main in jeu_mains_instances:
+            # Si mitemps n'est pas vide, on concatène mitemps et l'ID de l'instance
+            if mitemps:
+                combined_id = f"{mitemps}_{jeu_main.get('ID')}"
+                uuid_jeu_main = generer_uuid_sequence(uuid_match, combined_id)
+            else:
+                uuid_jeu_main = generer_uuid_sequence(uuid_match, jeu_main.get("ID"))
+            cursor.execute(
+                sql.SQL("""
+                    INSERT INTO public.jeu_main (
+                          uuid_jeu_main, equipe, resultat_jeu_main, timestamp_debut_jeu_main,timestamp_fin_jeu_main,type_jeu_main,uuid_match
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    ;
+                """),
+                (
+                    str(uuid_jeu_main),
+                    jeu_main.get("equipe"),
+                    jeu_main.get("resultat"),
+                    jeu_main.get("start"),
+                    jeu_main.get("end"),
+                    jeu_main.get("type_jeu_main"),
+                    str(uuid_match)
+                )
+            )
+        
         # 13.1 Insérer chaque possessions dans la base (table possession)
         nb_possession_inseree = 0
         nb_possession_erreur = 0
@@ -907,7 +944,7 @@ def inserer_donnees_depuis_xml(chemin_fichier, conn, uuid_match):
                 cursor.execute(
                     sql.SQL("""
                         INSERT INTO public.possession (
-                            uuid_possession, id_sequence,nom_equipe,type_debut_possession,type_fin_possession,timestamp_debut_possession,timestamp_fin_possession,x_debut_possession,y_debut_possession,zone_debut_possession,x_fin_possession,y_fin_possession,zone_fin_possession,duree_possession,gain_perte_terrain,uuid_match,nbr_ruck,ordre_possession,fin_possession
+                            uuid_possession, id_sequence,nom_equipe,type_debut_possession,type_fin_possession,timestamp_debut_possession,timestamp_fin_possession,x_debut_possession,y_debut_possession,zone_debut_possession,x_fin_possession,y_fin_possession,zone_fin_possession,duree_possession,gain_perte_terrain,uuid_match,nbr_ruck,ordre_possession,detail_fin_possession
                         )
                         VALUES (%s, null, %s, null, null, %s, %s, null, null, null, null, null, null, %s, null,%s,null,%s,null)
                         ;
@@ -1189,20 +1226,50 @@ def inserer_donnees_depuis_xml(chemin_fichier, conn, uuid_match):
             )
         )
         
+        #update debut jeu_main
+        cursor.execute(
+            sql.SQL("""
+                update public.possession 
+                set type_debut_possession = jeu_main.type_debut_possession
+                from (select uuid_possession
+                            ,id_sequence
+                            ,jeu_main.equipe nom_equipe
+                            ,'pénalité jouée à la main' type_debut_possession
+                            ,type_fin_possession
+                            ,possession.timestamp_debut_possession
+                            ,timestamp_fin_possession
+                            ,zone_debut_possession
+                            ,x_fin_possession
+                            ,y_fin_possession
+                            ,zone_fin_possession
+                            ,duree_possession
+                            ,gain_perte_terrain
+                            ,possession.uuid_match 
+                from 		public.possession
+                inner join 	public.jeu_main on (possession.uuid_match = jeu_main.uuid_match and possession.timestamp_debut_possession = jeu_main.timestamp_debut_jeu_main)
+                inner join 	public.match on (possession.uuid_match = match.uuid_match)
+                where 		match.uuid_match = %s) jeu_main
+                where 		possession.uuid_possession = jeu_main.uuid_possession
+            """),
+            (
+                str(uuid_match),
+            )
+        )
+
         #update fin ballon perdu
         cursor.execute(
             sql.SQL("""
                 update public.possession 
                 set type_fin_possession = ballon_perdu.type_fin_possession,
-                fin_possession = ballon_perdu.fin_possession,
+                detail_fin_possession = ballon_perdu.detail_fin_possession,
                 x_fin_possession = ballon_perdu.x_fin_possession,
                 y_fin_possession = ballon_perdu.y_fin_possession
                 from (select possession.uuid_possession
                             ,possession.id_sequence
                             ,ballon_perdu.equipe nom_equipe
                             ,possession.type_debut_possession
-                            ,'ballon perdu' fin_possession
-                            ,concat('ballon_perdu-',ballon_perdu.resultat_ballon_perdu) type_fin_possession
+                            ,'ballon perdu' type_fin_possession
+                            ,concat('ballon_perdu-',ballon_perdu.resultat_ballon_perdu) detail_fin_possession
                             ,possession.timestamp_debut_possession
                             ,possession.timestamp_fin_possession
                             ,possession.x_debut_possession
@@ -1229,16 +1296,16 @@ def inserer_donnees_depuis_xml(chemin_fichier, conn, uuid_match):
         cursor.execute(
             sql.SQL("""
                 update public.possession 
-                set fin_possession = penalite.fin_possession,
-                type_fin_possession = penalite.type_fin_possession,
+                set type_fin_possession = penalite.type_fin_possession,
+                detail_fin_possession = penalite.detail_fin_possession,
                 x_fin_possession = penalite.x_fin_possession,
                 y_fin_possession = penalite.y_fin_possession
                 from (select uuid_possession
                             ,id_sequence
                             ,penalite.equipe nom_equipe
                             ,type_debut_possession
-                            ,case when penalite.equipe = possession.nom_equipe then 'penalite concédée' else 'penalite obtenue' end fin_possession
-                            ,penalite.origine_faute type_fin_possession
+                            ,case when penalite.equipe = possession.nom_equipe then 'penalite concédée' else 'penalite obtenue' end type_fin_possession
+                            ,penalite.origine_faute detail_fin_possession
                             ,possession.timestamp_debut_possession
                             ,possession.timestamp_fin_possession
                             ,x_debut_possession
@@ -1266,16 +1333,16 @@ def inserer_donnees_depuis_xml(chemin_fichier, conn, uuid_match):
             sql.SQL("""
                 update public.possession 
                 set 
-                fin_possession = essai.fin_possession,
                 type_fin_possession = essai.type_fin_possession,
+                detail_fin_possession = essai.detail_fin_possession,
                 x_fin_possession = essai.x_fin_possession,
                 y_fin_possession = essai.y_fin_possession
                 from (select uuid_possession
                             ,id_sequence
                             ,essai.equipe nom_equipe
                             ,type_debut_possession
-                            ,'essai' fin_possession
                             ,'essai' type_fin_possession
+                            ,'essai' detail_fin_possession
                             ,possession.timestamp_debut_possession
                             ,possession.timestamp_fin_possession
                             ,x_debut_possession
@@ -1593,7 +1660,7 @@ with get_db_connection() as conn:
         """),
         (saison, journee)
     )
-    #essai
+    #delete essai
     cursor.execute(
         sql.SQL("""
             DELETE FROM public.essai
@@ -1655,6 +1722,20 @@ with get_db_connection() as conn:
         """),
         (saison, journee)
     )
+
+    #delete jeu_main
+    cursor.execute(
+        sql.SQL("""
+            DELETE FROM public.jeu_main
+            WHERE uuid_match IN (
+                SELECT uuid_match
+                FROM public.match
+                WHERE saison = %s AND journee = %s
+            )
+        """),
+        (saison, journee)
+    )
+
     #delete match
     cursor.execute(
         sql.SQL("""
